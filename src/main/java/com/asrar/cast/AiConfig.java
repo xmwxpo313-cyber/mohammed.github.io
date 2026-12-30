@@ -29,7 +29,7 @@ public final class AiConfig {
             }
             AiConfig loaded = GSON.fromJson(Files.readString(FILE, StandardCharsets.UTF_8), AiConfig.class);
             active = loaded == null ? new AiConfig() : loaded;
-            if (active.endpointUrl == null || active.endpointUrl.isBlank()) {
+            if (active.endpointUrl == null || !active.endpointUrl.contains("generativelanguage.googleapis.com/v1beta/interactions")) {
                 active.endpointUrl = "https://generativelanguage.googleapis.com/v1beta/interactions";
             }
             if (active.model == null || active.model.isBlank()) {
