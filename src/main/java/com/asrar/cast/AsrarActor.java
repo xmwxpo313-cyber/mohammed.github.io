@@ -26,6 +26,7 @@ public class AsrarActor extends PathAwareEntity {
     private UUID followTarget;
     private int followCooldown;
     private int trust;
+    private AiReply.Mood mood = AiReply.Mood.CALM;
     private boolean aiPending;
     private final Deque<String> memories = new ArrayDeque<>();
 
@@ -68,9 +69,21 @@ public class AsrarActor extends PathAwareEntity {
         this.getNavigation().stop();
     }
     public void adjustTrust(int amount) { this.trust = Math.max(-5, Math.min(5, this.trust + amount)); }
+    public AiReply.Mood getMood() { return mood; }
+    public String getMoodLabel() {
+        return switch (mood) {
+            case HAPPY -> "سعيد";
+            case AFRAID -> "خائف";
+            case ANGRY -> "غاضب";
+            case CURIOUS -> "فضولي";
+            case SAD -> "حزين";
+            default -> "هادئ";
+        };
+    }
     private String memorySummary() {
-        if (memories.isEmpty()) return "مستوى الثقة: " + trust + ". لا توجد ذكريات سابقة مع هذا اللاعب.";
-        return "مستوى الثقة: " + trust + ". " + memories.stream().collect(Collectors.joining(" | "));
+        String recent = memories.isEmpty() ? "لا توجد ذكريات سابقة مع هذا اللاعب."
+                : memories.stream().collect(Collectors.joining(" | "));
+        return "مستوى الثقة: " + trust + ". الحالة العاطفية الحالية: " + getMoodLabel() + ". " + recent;
     }
     private void remember(String playerName, String message, String answer) {
         String entry = playerName + ": " + message.replace('\n', ' ') + " => " + answer.replace('\n', ' ');
@@ -98,8 +111,10 @@ public class AsrarActor extends PathAwareEntity {
                 case LOOK -> this.getLookControl().lookAt(player, 30.0f, 30.0f);
                 default -> { }
             }
+            mood = safeReply.mood();
+            adjustTrust(safeReply.trustDelta());
             remember(playerName, message, safeReply.say());
-            player.sendMessage(Text.literal("[" + getRoleName() + "] " + safeReply.say()), false);
+            player.sendMessage(Text.literal("[" + getRoleName() + " · " + getMoodLabel() + "] " + safeReply.say()), false);
         }));
     }
     @Override
@@ -127,12 +142,18 @@ public class AsrarActor extends PathAwareEntity {
     protected void writeCustomDataToNbt(NbtCompound nbt) {
         super.writeCustomDataToNbt(nbt);
         nbt.putInt("AsrarTrust", trust);
+        nbt.putString("AsrarMood", mood.name());
         nbt.putString("AsrarHistory", memories.stream().collect(Collectors.joining("\n")));
     }
     @Override
     public void readCustomDataFromNbt(NbtCompound nbt) {
         super.readCustomDataFromNbt(nbt);
         trust = Math.max(-5, Math.min(5, nbt.getInt("AsrarTrust")));
+        try {
+            mood = AiReply.Mood.valueOf(nbt.getString("AsrarMood", "CALM"));
+        } catch (IllegalArgumentException ignored) {
+            mood = AiReply.Mood.CALM;
+        }
         memories.clear();
         String history = nbt.getString("AsrarHistory", "");
         if (!history.isBlank()) {

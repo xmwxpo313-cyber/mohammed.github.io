@@ -160,7 +160,17 @@ public final class AiService {
                 } catch (IllegalArgumentException ignored) {
                     action = AiReply.Action.NONE;
                 }
-                return new AiReply(say, action);
+                String moodText = object.has("mood") && !object.get("mood").isJsonNull()
+                        ? object.get("mood").getAsString() : "CALM";
+                AiReply.Mood mood;
+                try {
+                    mood = AiReply.Mood.valueOf(moodText.trim().toUpperCase());
+                } catch (IllegalArgumentException ignored) {
+                    mood = AiReply.Mood.CALM;
+                }
+                int trustDelta = object.has("trust_delta") && !object.get("trust_delta").isJsonNull()
+                        ? object.get("trust_delta").getAsInt() : 0;
+                return new AiReply(say, action, mood, trustDelta);
             } catch (Exception ignored) {
                 // A plain-text response is still usable as dialogue, but it cannot issue an action.
             }
