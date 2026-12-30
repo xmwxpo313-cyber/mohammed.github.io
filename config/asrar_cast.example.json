@@ -1,0 +1,7 @@
+{
+  "enabled": false,
+  "endpointUrl": "https://generativelanguage.googleapis.com/v1beta/interactions",
+  "apiKey": "",
+  "model": "gemini-3.8-flash",
+  "timeoutSeconds": 30
+}
