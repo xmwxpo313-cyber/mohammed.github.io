@@ -1,8 +1,10 @@
 # أسرار المدينة — Minecraft Java Fabric 1.21.10
-**الإصدار:** 1.1.1 Gemini Connection Preview  
+**الإصدار:** 1.1.2 Gemini + Custom Skin Preview  
 **البيئة:** Minecraft Java 1.21.10 · Fabric Loader · Fabric API · Java 21.
 
 ## ربط Gemini
+
+**مطلوب:** Fabric API إصدار `0.138.4+1.21.10` مثبت بصورة مستقلة داخل مجلد `mods`؛ هذا المود لا يضمّن Fabric API داخله.
 المود يستخدم Gemini Interactions REST API الرسمي:
 `POST https://generativelanguage.googleapis.com/v1beta/interactions`
 ويبعث المفتاح في ترويسة `x-goog-api-key`، ولا يضعه في رابط الطلب أو ملفات المشروع.
@@ -47,6 +49,7 @@
 عند فشل الشبكة أو انتهاء المهلة يرجع الممثل إلى الذكاء المحلي. الذاكرة الأخيرة تبقى محلية داخل بيانات الشخصية، وتُرسل كملخص سياقي إلى Gemini عند الحاجة. المود يطلب من Gemini فقط اختيار حوار أو واحدة من أربع نوايا محدودة: NONE أو FOLLOW أو STOP أو LOOK؛ ولا يمنحه تنفيذ أوامر Minecraft عامة أو تعديل العالم مباشرة.
 
 ## ملاحظات
+- الأشكال تستخدم الآن قوالب Java player skin القياسية 64×64 مع نموذج Biped متحرك.
 - استخدام Gemini API قد يكون له حدود مجانية أو تكلفة حسب المشروع والنموذج والبلد؛ تحقق من صفحة Usage وBilling في Google AI Studio قبل الاستخدام.
 - النموذج الافتراضي في المثال هو `gemini-3.8-flash`؛ يمكنك تغييره إلى نموذج متاح في حسابك.
 - لا يوجد مفتاح API مضمّن في JAR أو GitHub.
