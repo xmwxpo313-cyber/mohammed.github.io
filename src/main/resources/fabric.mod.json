@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "asrar_cast",
+  "version": "${version}",
+  "name": "Asrar Al-Madina Cast",
+  "description": "Five roleplay actors for Minecraft Java 1.21.10 Fabric.",
+  "authors": ["Asrar Al-Madina Studio"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.asrar.cast.AsrarCastMod"],
+    "client": ["com.asrar.cast.client.AsrarCastClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.17.3",
+    "minecraft": "~1.21.10",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
