@@ -142,8 +142,8 @@ public final class AiService {
     private static AiReply parseReply(String content) {
         String cleaned = content == null ? "" : content.trim();
         if (cleaned.startsWith("```")) {
-            cleaned = cleaned.replaceFirst("^\\```(?:json)?\\s*", "")
-                    .replaceFirst("\\s*\\```$", "").trim();
+            cleaned = cleaned.replaceFirst("^```(?:json)?\\s*", "")
+                    .replaceFirst("\\s*```$", "").trim();
         }
         int first = cleaned.indexOf('{');
         int last = cleaned.lastIndexOf('}');
