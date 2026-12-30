@@ -15,6 +15,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -29,6 +30,8 @@ public class AsrarActor extends PathAwareEntity {
     private AiReply.Mood mood = AiReply.Mood.CALM;
     private boolean aiPending;
     private int socialCooldown = 160;
+    private BlockPos homePos;
+    private int routineCooldown;
     private final Deque<String> memories = new ArrayDeque<>();
 
     public AsrarActor(EntityType<? extends PathAwareEntity> type, World world) {
@@ -69,6 +72,11 @@ public class AsrarActor extends PathAwareEntity {
         this.followTarget = null;
         this.getNavigation().stop();
     }
+    public void setHome(BlockPos pos) {
+        this.homePos = pos.toImmutable();
+        this.routineCooldown = 0;
+    }
+    public BlockPos getHome() { return homePos; }
     public void adjustTrust(int amount) { this.trust = Math.max(-5, Math.min(5, this.trust + amount)); }
     public AiReply.Mood getMood() { return mood; }
     public String getMoodLabel() {
@@ -123,6 +131,7 @@ public class AsrarActor extends PathAwareEntity {
         super.tick();
         if (this.getEntityWorld() instanceof ServerWorld serverWorld) {
             trySocialize(serverWorld);
+            runDailyRoutine(serverWorld);
         }
         if (!this.getEntityWorld().isClient && this.followTarget != null && ++this.followCooldown >= 12) {
             this.followCooldown = 0;
@@ -135,6 +144,25 @@ public class AsrarActor extends PathAwareEntity {
             }
         }
     }
+    private void runDailyRoutine(ServerWorld world) {
+        if (homePos == null || followTarget != null || aiPending || ++routineCooldown < 40) return;
+        routineCooldown = 0;
+
+        long dayTime = world.getTimeOfDay() % 24000L;
+        boolean night = dayTime >= 13000L && dayTime < 23000L;
+        double distance = this.squaredDistanceTo(homePos.getX() + 0.5, homePos.getY(), homePos.getZ() + 0.5);
+
+        if (night && distance > 9.0) {
+            this.getNavigation().startMovingTo(
+                    homePos.getX() + 0.5, homePos.getY(), homePos.getZ() + 0.5, 0.85);
+        } else if (!night && distance > 576.0) {
+            this.getNavigation().startMovingTo(
+                    homePos.getX() + 0.5, homePos.getY(), homePos.getZ() + 0.5, 0.8);
+        } else if (night && distance <= 9.0) {
+            this.getNavigation().stop();
+        }
+    }
+
     private void trySocialize(ServerWorld world) {
         if (socialCooldown > 0) {
             socialCooldown--;
@@ -181,6 +209,12 @@ public class AsrarActor extends PathAwareEntity {
     @Override
     protected void writeCustomDataToNbt(NbtCompound nbt) {
         super.writeCustomDataToNbt(nbt);
+        if (homePos != null) {
+            nbt.putInt("AsrarHomeX", homePos.getX());
+            nbt.putInt("AsrarHomeY", homePos.getY());
+            nbt.putInt("AsrarHomeZ", homePos.getZ());
+            nbt.putBoolean("AsrarHasHome", true);
+        }
         nbt.putInt("AsrarTrust", trust);
         nbt.putString("AsrarMood", mood.name());
         nbt.putString("AsrarHistory", memories.stream().collect(Collectors.joining("\n")));
@@ -188,6 +222,11 @@ public class AsrarActor extends PathAwareEntity {
     @Override
     public void readCustomDataFromNbt(NbtCompound nbt) {
         super.readCustomDataFromNbt(nbt);
+        if (nbt.getBoolean("AsrarHasHome", false)) {
+            homePos = new BlockPos(nbt.getInt("AsrarHomeX"), nbt.getInt("AsrarHomeY"), nbt.getInt("AsrarHomeZ"));
+        } else {
+            homePos = null;
+        }
         trust = Math.max(-5, Math.min(5, nbt.getInt("AsrarTrust")));
         try {
             mood = AiReply.Mood.valueOf(nbt.getString("AsrarMood", "CALM"));

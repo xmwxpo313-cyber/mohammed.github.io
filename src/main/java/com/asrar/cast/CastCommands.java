@@ -32,6 +32,7 @@ public final class CastCommands {
                 .then(literal("ai")
                         .then(literal("status").executes(ctx -> aiStatus(ctx.getSource())))
                         .then(literal("reload").executes(ctx -> aiReload(ctx.getSource()))))
+                .then(literal("sethome").executes(ctx -> setHome(ctx.getSource())))
                 .then(literal("follow").executes(ctx -> setFollowing(ctx.getSource(), true)))
                 .then(literal("stop").executes(ctx -> setFollowing(ctx.getSource(), false)))
                 .then(literal("clear").executes(ctx -> clear(ctx.getSource())))
@@ -85,6 +86,16 @@ public final class CastCommands {
         source.sendFeedback(() -> Text.literal("تم تحديث إعدادات الذكاء: " + AiConfig.get().status()), false);
         return 1;
     }
+    private static int setHome(ServerCommandSource source)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        ServerPlayerEntity player = source.getPlayerOrThrow();
+        var actors = source.getWorld().getEntitiesByClass(AsrarActor.class,
+                player.getBoundingBox().expand(96), AsrarActor::isAlive);
+        BlockPos home = player.getBlockPos();
+        for (AsrarActor actor : actors) actor.setHome(home);
+        source.sendFeedback(() -> Text.literal("تم تحديد موقعك الحالي بيتاً للطاقم (" + actors.size() + " شخصية)."), false);
+        return actors.size();
+    }
     private static int setFollowing(ServerCommandSource source, boolean follow)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         ServerPlayerEntity player = source.getPlayerOrThrow();
@@ -106,7 +117,7 @@ public final class CastCommands {
         return actors.size();
     }
     private static int help(ServerCommandSource source) {
-        source.sendFeedback(() -> Text.literal("/cast spawn all | /cast ask <رسالتك> | /cast follow | /cast stop | /cast clear | /cast ai status | /cast ai reload"), false);
+        source.sendFeedback(() -> Text.literal("/cast spawn all | /cast ask <رسالتك> | /cast sethome | /cast follow | /cast stop | /cast clear | /cast ai status | /cast ai reload"), false);
         return 1;
     }
 }
