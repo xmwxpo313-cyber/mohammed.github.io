@@ -64,6 +64,30 @@ public final class ActorBrain {
         return new AiReply(answer, action, mood, trustDelta);
     }
 
+    public static String socialLine(AsrarActor speaker, AsrarActor listener) {
+        if (speaker.isAdam() && listener.isSaif()) return "سيف، خليك قريب... ما نعرف شنو ينتظرنا بهالمدينة.";
+        if (speaker.isSaif() && listener.isAdam()) return "حاضر، بس إذا ظهر كريبر أنت تتصرف أول واحد!";
+        if (speaker.isLayan() && listener.isAdam()) return "آدم، لاحظت آثار أقدام غريبة قرب البيت القديم.";
+        if (speaker.isAdam() && listener.isLayan()) return "زين، خل نتحقق من الدليل قبل لا نخبر البقية.";
+        if (speaker.isSaif() && listener.isLayan()) return "ليان، عندج خريطة؟ لأن آني ضايع من زمان.";
+        if (speaker.isLayan() && listener.isSaif()) return "سيف، ركّز شوي... مو كل صوت يعني كريبر.";
+        if (speaker.isRaed() && listener.isUnknown()) return "الوقت يقترب... هل جهزت ما اتفقنا عليه؟";
+        if (speaker.isUnknown() && listener.isRaed()) return "المدينة تتذكر كل شيء، حتى الأسرار التي دفنتها.";
+        if (speaker.isRaed()) return "لا تظن أن كل ما تراه هو الحقيقة.";
+        if (speaker.isUnknown()) return "هناك شيء يتحرك خلف هذه الجدران...";
+        if (speaker.isLayan()) return "خل نفكر بهدوء، أكو تفاصيل بعد ما ربطناها.";
+        if (speaker.isSaif()) return "شنو رأيكم نرتاح شوي؟ المغامرات ما تخلص!";
+        return "لازم نبقى متعاونين، وحدنا ما نكدر نكتشف سر المدينة.";
+    }
+
+    public static AiReply.Mood socialMood(AsrarActor actor) {
+        if (actor.isSaif()) return AiReply.Mood.HAPPY;
+        if (actor.isLayan()) return AiReply.Mood.CURIOUS;
+        if (actor.isRaed()) return AiReply.Mood.ANGRY;
+        if (actor.isUnknown()) return AiReply.Mood.SAD;
+        return AiReply.Mood.CALM;
+    }
+
     private static boolean containsAny(String text, String... needles) {
         for (String needle : needles) if (text.contains(needle)) return true;
         return false;

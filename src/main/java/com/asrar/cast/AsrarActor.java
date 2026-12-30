@@ -28,6 +28,7 @@ public class AsrarActor extends PathAwareEntity {
     private int trust;
     private AiReply.Mood mood = AiReply.Mood.CALM;
     private boolean aiPending;
+    private int socialCooldown = 160;
     private final Deque<String> memories = new ArrayDeque<>();
 
     public AsrarActor(EntityType<? extends PathAwareEntity> type, World world) {
@@ -120,6 +121,9 @@ public class AsrarActor extends PathAwareEntity {
     @Override
     public void tick() {
         super.tick();
+        if (this.getEntityWorld() instanceof ServerWorld serverWorld) {
+            trySocialize(serverWorld);
+        }
         if (!this.getEntityWorld().isClient && this.followTarget != null && ++this.followCooldown >= 12) {
             this.followCooldown = 0;
             PlayerEntity target = this.getEntityWorld().getPlayerByUuid(this.followTarget);
@@ -131,6 +135,42 @@ public class AsrarActor extends PathAwareEntity {
             }
         }
     }
+    private void trySocialize(ServerWorld world) {
+        if (socialCooldown > 0) {
+            socialCooldown--;
+            return;
+        }
+        socialCooldown = 220;
+        if (followTarget != null || aiPending || this.isRemoved()) return;
+
+        AsrarActor partner = world.getEntitiesByClass(
+                        AsrarActor.class,
+                        this.getBoundingBox().expand(4.5),
+                        other -> other != this && other.isAlive()
+                                && other.followTarget == null && !other.aiPending)
+                .stream()
+                .min(java.util.Comparator.comparingDouble(this::squaredDistanceTo))
+                .orElse(null);
+
+        if (partner == null || this.getUuid().compareTo(partner.getUuid()) > 0) return;
+
+        partner.socialCooldown = Math.max(partner.socialCooldown, 220);
+        String firstLine = ActorBrain.socialLine(this, partner);
+        String secondLine = ActorBrain.socialLine(partner, this);
+        this.mood = ActorBrain.socialMood(this);
+        partner.mood = ActorBrain.socialMood(partner);
+
+        for (ServerPlayerEntity viewer : world.getPlayers()) {
+            if (viewer.squaredDistanceTo(this) <= 36.0 * 36.0) {
+                viewer.sendMessage(Text.literal("[" + getRoleName() + " · " + getMoodLabel() + "] " + firstLine), false);
+                viewer.sendMessage(Text.literal("[" + partner.getRoleName() + " · " + partner.getMoodLabel() + "] " + secondLine), false);
+            }
+        }
+
+        remember(partner.getRoleName(), firstLine, secondLine);
+        partner.remember(getRoleName(), secondLine, firstLine);
+    }
+
     @Override
     public ActionResult interactMob(PlayerEntity player, Hand hand) {
         if (!this.getEntityWorld().isClient && hand == Hand.MAIN_HAND && player instanceof ServerPlayerEntity serverPlayer) {
