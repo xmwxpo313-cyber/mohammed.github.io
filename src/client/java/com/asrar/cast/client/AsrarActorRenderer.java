@@ -19,6 +19,11 @@ public final class AsrarActorRenderer extends BipedEntityRenderer<AsrarActor, Bi
     }
 
     @Override
+    public BipedEntityRenderState createRenderState() {
+        return new BipedEntityRenderState();
+    }
+
+    @Override
     public Identifier getTexture(BipedEntityRenderState state) {
         return texture;
     }
