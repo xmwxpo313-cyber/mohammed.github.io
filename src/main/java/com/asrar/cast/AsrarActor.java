@@ -1,5 +1,4 @@
 package com.asrar.cast;
-
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.ai.goal.LookAroundGoal;
 import net.minecraft.entity.ai.goal.LookAtEntityGoal;
@@ -10,31 +9,37 @@ import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.mob.PathAwareEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.world.World;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
 
 public class AsrarActor extends PathAwareEntity {
     private UUID followTarget;
-    private int dialogueIndex = 0;
-    private int followCooldown = 0;
+    private int followCooldown;
+    private int trust;
+    private boolean aiPending;
+    private final Deque<String> memories = new ArrayDeque<>();
 
     public AsrarActor(EntityType<? extends PathAwareEntity> type, World world) {
         super(type, world);
         this.setCanPickUpLoot(false);
         this.setPersistent();
     }
-
     public static DefaultAttributeContainer.Builder createAttributes() {
         return MobEntity.createMobAttributes()
                 .add(EntityAttributes.MAX_HEALTH, 24.0)
                 .add(EntityAttributes.MOVEMENT_SPEED, 0.27)
                 .add(EntityAttributes.FOLLOW_RANGE, 32.0);
     }
-
     @Override
     protected void initGoals() {
         this.goalSelector.add(1, new SwimGoal(this));
@@ -42,55 +47,99 @@ public class AsrarActor extends PathAwareEntity {
         this.goalSelector.add(7, new WanderAroundFarGoal(this, 0.72));
         this.goalSelector.add(8, new LookAroundGoal(this));
     }
-
+    public boolean isAdam() { return this.getType() == AsrarCastMod.ADAM; }
+    public boolean isSaif() { return this.getType() == AsrarCastMod.SAIF; }
+    public boolean isLayan() { return this.getType() == AsrarCastMod.LAYAN; }
+    public boolean isRaed() { return this.getType() == AsrarCastMod.RAED; }
+    public boolean isUnknown() { return this.getType() == AsrarCastMod.UNKNOWN; }
+    public String getRoleName() {
+        if (isAdam()) return "آدم";
+        if (isSaif()) return "سيف";
+        if (isLayan()) return "ليان";
+        if (isRaed()) return "رائد";
+        return "المجهول";
+    }
     public void follow(PlayerEntity player) {
         this.followTarget = player.getUuid();
         this.followCooldown = 0;
     }
-
     public void stopFollowing() {
         this.followTarget = null;
         this.getNavigation().stop();
     }
-
+    public void adjustTrust(int amount) { this.trust = Math.max(-5, Math.min(5, this.trust + amount)); }
+    private String memorySummary() {
+        if (memories.isEmpty()) return "مستوى الثقة: " + trust + ". لا توجد ذكريات سابقة مع هذا اللاعب.";
+        return "مستوى الثقة: " + trust + ". " + memories.stream().collect(Collectors.joining(" | "));
+    }
+    private void remember(String playerName, String message, String answer) {
+        String entry = playerName + ": " + message.replace('\n', ' ') + " => " + answer.replace('\n', ' ');
+        memories.addLast(entry.length() > 220 ? entry.substring(0, 217) + "..." : entry);
+        while (memories.size() > 6) memories.removeFirst();
+    }
+    public void talkTo(ServerPlayerEntity player, String message) {
+        if (aiPending) {
+            player.sendMessage(Text.literal("[" + getRoleName() + "] لحظة، دا أفكر بالجواب..."), false);
+            return;
+        }
+        if (!(this.getEntityWorld() instanceof ServerWorld serverWorld)) return;
+        aiPending = true;
+        String playerName = player.getName().getString();
+        AiReply fallback = ActorBrain.offline(this, playerName, message);
+        CompletableFuture<AiReply> response = AiService.reply(
+                ActorBrain.persona(this), getRoleName(), playerName, message, memorySummary(), fallback);
+        response.whenComplete((reply, error) -> serverWorld.getServer().execute(() -> {
+            aiPending = false;
+            if (this.isRemoved() || !player.isAlive()) return;
+            AiReply safeReply = reply == null ? fallback : reply;
+            switch (safeReply.action()) {
+                case FOLLOW -> follow(player);
+                case STOP -> stopFollowing();
+                case LOOK -> this.getLookControl().lookAt(player, 30.0f, 30.0f);
+                default -> { }
+            }
+            remember(playerName, message, safeReply.say());
+            player.sendMessage(Text.literal("[" + getRoleName() + "] " + safeReply.say()), false);
+        }));
+    }
     @Override
     public void tick() {
         super.tick();
         if (!this.getEntityWorld().isClient && this.followTarget != null && ++this.followCooldown >= 12) {
             this.followCooldown = 0;
             PlayerEntity target = this.getEntityWorld().getPlayerByUuid(this.followTarget);
-            if (target == null || !target.isAlive()) {
-                stopFollowing();
-            } else if (this.squaredDistanceTo(target) > 6.25) {
-                this.getNavigation().startMovingTo(target, 1.12);
-            } else {
+            if (target == null || !target.isAlive()) stopFollowing();
+            else if (this.squaredDistanceTo(target) > 6.25) this.getNavigation().startMovingTo(target, 1.12);
+            else {
                 this.getNavigation().stop();
                 this.getLookControl().lookAt(target, 30.0f, 30.0f);
             }
         }
     }
-
     @Override
     public ActionResult interactMob(PlayerEntity player, Hand hand) {
-        if (!this.getEntityWorld().isClient && player instanceof ServerPlayerEntity serverPlayer) {
-            serverPlayer.sendMessage(Text.literal(dialogueLine()), false);
+        if (!this.getEntityWorld().isClient && hand == Hand.MAIN_HAND && player instanceof ServerPlayerEntity serverPlayer) {
+            talkTo(serverPlayer, "ابدأ حديثاً طبيعياً معي وعلّق على الوضع الحالي.");
         }
         return ActionResult.SUCCESS;
     }
-
-    private String dialogueLine() {
-        String role = this.getType() == AsrarCastMod.ADAM ? "آدم"
-                : this.getType() == AsrarCastMod.SAIF ? "سيف"
-                : this.getType() == AsrarCastMod.LAYAN ? "ليان"
-                : this.getType() == AsrarCastMod.RAED ? "رائد" : "المجهول";
-        String[] lines;
-        if (this.getType() == AsrarCastMod.ADAM) lines = new String[]{"خلونا نفهم شنو اللي دا يصير.", "لازم نكتشف سر المدينة.", "ابقوا قريبين مني."};
-        else if (this.getType() == AsrarCastMod.SAIF) lines = new String[]{"ها؟ أكو مغامرة؟ يلا بينا!", "بس أحد يضمنلي ماكو كريبر؟", "آني جوعان... وين الأكل؟"};
-        else if (this.getType() == AsrarCastMod.LAYAN) lines = new String[]{"انتبهوا للتفاصيل، أكو شيء مو طبيعي.", "خل نفكر قبل لا نتصرف.", "لقيت دليلاً جديداً."};
-        else if (this.getType() == AsrarCastMod.RAED) lines = new String[]{"أنتم لا تعرفون الحقيقة كاملة.", "هذه المدينة تخفي أكثر مما تتصورون.", "لا تتدخلوا فيما لا يعنيكم."};
-        else lines = new String[]{"...", "أنا أعرف ما حدث هنا.", "لا تثقوا بكل من تقابلونه."};
-        String line = lines[dialogueIndex % lines.length];
-        dialogueIndex++;
-        return "<" + role + "> " + line;
+    @Override
+    protected void writeCustomDataToNbt(NbtCompound nbt) {
+        super.writeCustomDataToNbt(nbt);
+        nbt.putInt("AsrarTrust", trust);
+        nbt.putString("AsrarHistory", memories.stream().collect(Collectors.joining("\n")));
+    }
+    @Override
+    public void readCustomDataFromNbt(NbtCompound nbt) {
+        super.readCustomDataFromNbt(nbt);
+        trust = Math.max(-5, Math.min(5, nbt.getInt("AsrarTrust")));
+        memories.clear();
+        String history = nbt.getString("AsrarHistory", "");
+        if (!history.isBlank()) {
+            for (String entry : history.split("\n")) {
+                if (!entry.isBlank()) memories.addLast(entry);
+                while (memories.size() > 6) memories.removeFirst();
+            }
+        }
     }
 }
